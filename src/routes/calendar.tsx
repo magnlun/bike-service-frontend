@@ -2,8 +2,8 @@ import {useMemo, useState} from 'react'
 import {createFileRoute} from '@tanstack/react-router'
 import {useQuery} from '@tanstack/react-query'
 import {ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon,} from '@heroicons/react/20/solid'
-import {Button, formHook} from '../components/forms'
-import {createAPIClient, type Services} from '../api'
+import {Button, ButtonAsLink, formHook} from '../components/forms'
+import {createAPIClient, type Services} from '@/api'
 import {
     Dialog,
     DialogBackdrop,
@@ -20,6 +20,8 @@ import {
 } from '@headlessui/react'
 import {CheckIcon} from "@heroicons/react/24/solid";
 import {LocalDate} from "@js-joda/core";
+import {z} from 'zod';
+import {clsx} from 'clsx';
 
 type AvailabilityDay = {
     date: string
@@ -28,6 +30,41 @@ type AvailabilityDay = {
 }
 
 type ServiceSlot = { id: string; name: string; time: string; datetime: string; slots: number };
+
+// Zod schemas for form validation
+const guestServiceSchema = z.object({
+    email: z.email('Ogiltig e-postadress').min(1, 'E-post krävs'),
+    name: z.string().min(1, 'Namn krävs'),
+    phone: z.string().min(1, 'Telefonnummer krävs'),
+    bike_type: z.string().min(1, 'Cykeltyp krävs'),
+    bike_brand: z.string(),
+    bike_model: z.string(),
+    bike_color: z.string(),
+    bike_notes: z.string(),
+    service_request: z.string().min(1, 'Servicebeskrivning krävs'),
+    scheduled_time: z.string().min(1, 'Tid krävs'),
+});
+
+const loginSchema = z.object({
+    username: z.string().min(1, 'Användarnamn krävs'),
+    password: z.string().min(1, 'Lösenord krävs'),
+});
+
+const bookingSchema = z.object({
+    bike_id: z.string().min(1, 'Välj en cykel'),
+    service_request: z.string().min(1, 'Servicebeskrivning krävs'),
+    scheduled_time: z.string().min(1, 'Tid krävs'),
+});
+
+const registrationSchema = z.object({
+    password: z.string().min(1, 'Lösenord krävs'),
+    password_confirm: z.string().min(1, 'Bekräfta lösenordet'),
+    name: z.string(),
+    phone: z.string().min(1, 'Telefonnummer krävs'),
+}).refine((data) => data.password === data.password_confirm, {
+    message: 'Lösenorden matchar inte',
+    path: ['password_confirm'],
+});
 
 function generateCalendarDays(year: number, month: number, availabilityData: AvailabilityDay[]) {
     const today = LocalDate.now()
@@ -148,7 +185,7 @@ function CalendarView() {
     const { data: availabilityData = [], isLoading } = useQuery<AvailabilityDay[]>({
         queryKey: ['shop-availability', shopId],
         queryFn: async () => {
-            const response = await fetch(`http://localhost:8000/api/public/shops/${shopId}/availability/`)
+            const response = await fetch(`http://localhost:8000/api/public/shops/${ shopId }/availability/`)
             if (!response.ok) {
                 throw new Error('Kunde inte hämta tillgänglighet')
             }
@@ -395,6 +432,8 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
     const [selectedTab, setSelectedTab] = useState<'guest' | 'recurring'>('guest')
     const [success, setSuccess] = useState(false)
     const [guestEmail, setGuestEmail] = useState<string | null>(null)
+    const [guestName, setGuestName] = useState<string | null>(null)
+    const [guestPhone, setGuestPhone] = useState<string | null>(null)
     const [showRegistration, setShowRegistration] = useState(false)
 
     const tabs = [
@@ -402,10 +441,12 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
             name: 'Ny användare / Gäst',
             id: 'guest' as const,
             current: selectedTab === 'guest',
-            component: <GuestServiceForm date={ date as LocalDate } onSuccess={ (email) => {
+            component: <GuestServiceForm date={ date as LocalDate } onSuccess={ (email, name, phone) => {
                 setGuestEmail(email)
+                setGuestName(name)
+                setGuestPhone(phone)
                 setSuccess(true)
-            }}/>
+            } }/>
         },
         {
             name: 'Återkommande användare',
@@ -414,20 +455,19 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
             component: <RegisteredServiceForm date={ date as LocalDate } onSuccess={ () => {
                 setGuestEmail(null)
                 setSuccess(true)
-            }}/>
+            } }/>
         },
     ]
 
     const handleClose = () => {
         setSuccess(false)
         setGuestEmail(null)
+        setGuestName(null)
+        setGuestPhone(null)
         setShowRegistration(false)
         setOpen(false)
     }
 
-    const classNames = (...classes: (string | boolean | undefined)[]): string => {
-        return classes.filter(Boolean).join(' ')
-    }
 
     return <Dialog open={ !!date } onClose={ setOpen } className="relative z-10">
         <DialogBackdrop
@@ -462,24 +502,30 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
                                     </div>
                                     { guestEmail && !showRegistration && (
                                         <div className="mt-4">
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowRegistration(true)}
-                                                className="text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                                            <ButtonAsLink
+                                                onClick={ (e) => {
+                                                    e.preventDefault()
+                                                    e.stopPropagation()
+                                                    setTimeout(() => setShowRegistration(true), 0)
+                                                } }
                                             >
                                                 Skapa ett konto för att enkelt boka framtida servicar
-                                            </button>
+                                            </ButtonAsLink>
                                         </div>
-                                    )}
+                                    ) }
                                     { guestEmail && showRegistration && (
                                         <GuestRegistrationForm
-                                            email={guestEmail}
-                                            onSuccess={() => {
+                                            email={ guestEmail }
+                                            name={ guestName }
+                                            phone={ guestPhone }
+                                            onSuccess={ () => {
                                                 setShowRegistration(false)
                                                 setGuestEmail(null)
-                                            }}
+                                                setGuestName(null)
+                                                setGuestPhone(null)
+                                            } }
                                         />
-                                    )}
+                                    ) }
                                 </div>
                             </>
                         ) : (
@@ -529,7 +575,7 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
                                                         type="button"
                                                         onClick={ () => setSelectedTab(tab.id) }
                                                         aria-current={ tab.current ? 'page' : undefined }
-                                                        className={ classNames(
+                                                        className={ clsx(
                                                             tab.current
                                                                 ? 'border-indigo-500 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
                                                                 : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-white/20 dark:hover:text-gray-200',
@@ -578,7 +624,7 @@ const BookServiceDialog = ({ setOpen, date }: { setOpen: (open: boolean) => any,
     </Dialog>
 }
 
-const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () => void }) => {
+const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: (email: string, name: string, phone: string) => void }) => {
     const api: Services = createAPIClient()
 
     const { mutateAsync: createService, isPending } = api.public.publicServicesCreate.useMutation()
@@ -595,6 +641,9 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
             bike_notes: '',
             service_request: '',
             scheduled_time: '',
+        },
+        validators: {
+            onBlur: guestServiceSchema,
         },
         onSubmit: async ({ value }) => {
 
@@ -617,7 +666,7 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
                         guest_email: value.email,
                     },
                 })
-                onSuccess(value.email)
+                onSuccess(value.email, value.name, value.phone)
             } catch (error) {
                 console.error('Failed to create service:', error)
                 // TODO: Show error message to user
@@ -634,14 +683,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
             <div className="mt-4 space-y-4">
                 <form.AppField
                     name="email"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'E-post krävs'
-                            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-                                return 'Ogiltig e-postadress'
-                            }
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextInput
@@ -654,11 +695,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
 
                 <form.AppField
                     name="name"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'Namn krävs'
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextInput
@@ -671,11 +707,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
 
                 <form.AppField
                     name="phone"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'Telefonnummer krävs'
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextInput
@@ -688,11 +719,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
 
                 <form.AppField
                     name="bike_type"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'Cykeltyp krävs'
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextInput
@@ -753,11 +779,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
 
                 <form.AppField
                     name="service_request"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'Servicebeskrivning krävs'
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextArea
@@ -769,11 +790,6 @@ const GuestServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess: () 
 
                 <form.AppField
                     name="scheduled_time"
-                    validators={ {
-                        onChange: ({ value }) => {
-                            if (!value) return 'Tid krävs'
-                        },
-                    } }
                 >
                     { (field) => (
                         <field.TextInput
@@ -818,6 +834,9 @@ const RegisteredServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess
             username: '',
             password: '',
         },
+        validators: {
+            onBlur: loginSchema,
+        },
         onSubmit: async ({ value }) => {
             try {
                 await login({
@@ -844,6 +863,9 @@ const RegisteredServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess
             bike_id: '',
             service_request: '',
             scheduled_time: '',
+        },
+        validators: {
+            onBlur: bookingSchema,
         },
         onSubmit: async ({ value }) => {
             if (!date) return
@@ -872,54 +894,44 @@ const RegisteredServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess
     if (!isAuthenticated) {
         return (
             <form
-                onSubmit={(e) => {
+                onSubmit={ (e) => {
                     e.preventDefault();
                     return loginForm.handleSubmit();
-                }}
+                } }
             >
                 <div className="mt-4 space-y-4">
                     <loginForm.AppField
                         name="username"
-                        validators={{
-                            onChange: ({ value }) => {
-                                if (!value) return 'Användarnamn krävs'
-                            },
-                        }}
                     >
-                        {(field) => (
+                        { (field) => (
                             <field.TextInput
                                 label="Användarnamn"
                                 placeholder="Ditt användarnamn"
                                 type="text"
                             />
-                        )}
+                        ) }
                     </loginForm.AppField>
 
                     <loginForm.AppField
                         name="password"
-                        validators={{
-                            onChange: ({ value }) => {
-                                if (!value) return 'Lösenord krävs'
-                            },
-                        }}
                     >
-                        {(field) => (
+                        { (field) => (
                             <field.TextInput
                                 label="Lösenord"
                                 placeholder="Ditt lösenord"
                                 type="password"
                             />
-                        )}
+                        ) }
                     </loginForm.AppField>
 
                     <div className="mt-6">
                         <loginForm.Subscribe
-                            selector={(state) => [state.canSubmit, state.isSubmitting]}
-                            children={([canSubmit, isSubmitting]) => (
-                                <loginForm.Button type="submit" disabled={!canSubmit}>
-                                    {isSubmitting ? 'Loggar in...' : 'Logga in'}
+                            selector={ (state) => [state.canSubmit, state.isSubmitting] }
+                            children={ ([canSubmit, isSubmitting]) => (
+                                <loginForm.Button type="submit" disabled={ !canSubmit }>
+                                    { isSubmitting ? 'Loggar in...' : 'Logga in' }
                                 </loginForm.Button>
-                            )}
+                            ) }
                         />
                     </div>
                 </div>
@@ -931,78 +943,187 @@ const RegisteredServiceForm = ({ date, onSuccess }: { date: LocalDate, onSuccess
     const bikes = bikesData?.results || []
     const bikeOptions = bikes.map((bike) => ({
         value: String(bike.id),
-        label: `${bike.bike_type}${bike.brand ? ` - ${bike.brand}` : ''}${bike.model ? ` ${bike.model}` : ''}`,
+        label: `${ bike.bike_type }${ bike.brand ? ` - ${ bike.brand }` : '' }${ bike.model ? ` ${ bike.model }` : '' }`,
     }))
 
     return (
         <form
-            onSubmit={(e) => {
+            onSubmit={ (e) => {
                 e.preventDefault();
                 return bookingForm.handleSubmit();
-            }}
+            } }
         >
             <div className="mt-4 space-y-4">
                 <bookingForm.AppField
                     name="bike_id"
-                    validators={{
-                        onChange: ({ value }) => {
-                            if (!value) return 'Välj en cykel'
-                        },
-                    }}
                 >
-                    {(field) => (
+                    { (field) => (
                         <field.SelectInput
                             label="Välj cykel"
-                            options={bikeOptions}
+                            options={ bikeOptions }
                         />
-                    )}
+                    ) }
                 </bookingForm.AppField>
 
                 <bookingForm.AppField
                     name="service_request"
-                    validators={{
-                        onChange: ({ value }) => {
-                            if (!value) return 'Servicebeskrivning krävs'
-                        },
-                    }}
                 >
-                    {(field) => (
+                    { (field) => (
                         <field.TextArea
                             label="Servicebeskrivning"
                             placeholder="Beskriv vad som behöver göras"
                         />
-                    )}
+                    ) }
                 </bookingForm.AppField>
 
                 <bookingForm.AppField
                     name="scheduled_time"
-                    validators={{
-                        onChange: ({ value }) => {
-                            if (!value) return 'Tid krävs'
-                        },
-                    }}
                 >
-                    {(field) => (
+                    { (field) => (
                         <field.TextInput
                             label="Tid"
                             placeholder="t.ex. 10:00"
                             type="time"
                         />
-                    )}
+                    ) }
                 </bookingForm.AppField>
 
                 <div className="mt-6">
                     <bookingForm.Subscribe
-                        selector={(state) => [state.canSubmit, state.isSubmitting]}
-                        children={([canSubmit, isSubmitting]) => (
-                            <bookingForm.Button type="submit" disabled={!canSubmit}>
-                                {isSubmitting ? 'Bokar...' : 'Boka'}
+                        selector={ (state) => [state.canSubmit, state.isSubmitting] }
+                        children={ ([canSubmit, isSubmitting]) => (
+                            <bookingForm.Button type="submit" disabled={ !canSubmit }>
+                                { isSubmitting ? 'Bokar...' : 'Boka' }
                             </bookingForm.Button>
-                        )}
+                        ) }
                     />
                 </div>
             </div>
         </form>
+    )
+}
+
+const GuestRegistrationForm = ({ email, name, phone, onSuccess }: { email: string, name: string | null, phone: string | null, onSuccess: () => void }) => {
+    const api: Services = createAPIClient()
+
+    const { mutateAsync: register } = api.public.publicRegisterCreate.useMutation()
+
+    const form = formHook.useAppForm({
+        defaultValues: {
+            password: '',
+            password_confirm: '',
+            name: name || '',
+            phone: phone || '',
+        },
+        validators: {
+            onBlur: registrationSchema,
+        },
+        onSubmit: async ({ value }) => {
+            try {
+                await register({
+                    body: {
+                        email: email,
+                        password: value.password,
+                        password_confirm: value.password_confirm,
+                        name: value.name || undefined,
+                        phone: value.phone || undefined,
+                    },
+                })
+                onSuccess()
+            } catch (error) {
+                console.error('Registration failed:', error)
+                // TODO: Show error message to user
+            }
+        },
+    })
+
+    return (
+        <div className="mt-4 border-t border-gray-200 pt-4 dark:border-white/10">
+            <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-3">
+                Skapa konto
+            </h4>
+            <form
+                onSubmit={ (e) => {
+                    e.preventDefault();
+                    return form.handleSubmit();
+                } }
+            >
+                <div className="space-y-4">
+                    <div>
+                        <label className="block text-sm/6 font-medium text-gray-900 dark:text-white">
+                            E-post
+                        </label>
+                        <div className="mt-2">
+                            <input
+                                type="email"
+                                value={ email }
+                                disabled
+                                className="block w-full rounded-md bg-gray-50 px-3 py-1.5 text-base text-gray-500 outline-1 -outline-offset-1 outline-gray-300 sm:text-sm/6 dark:bg-white/5 dark:text-gray-400 dark:outline-white/10 cursor-not-allowed"
+                            />
+                        </div>
+                    </div>
+
+                    <form.AppField
+                        name="name"
+                    >
+                        { (field) => (
+                            <field.TextInput
+                                label="Namn"
+                                placeholder="Ditt namn"
+                                type="text"
+                            />
+                        ) }
+                    </form.AppField>
+
+                    <form.AppField
+                        name="phone"
+                    >
+                        { (field) => (
+                            <field.TextInput
+                                label="Telefonnummer"
+                                placeholder="070-123 45 67"
+                                type="tel"
+                            />
+                        ) }
+                    </form.AppField>
+
+                    <form.AppField
+                        name="password"
+                    >
+                        { (field) => (
+                            <field.TextInput
+                                label="Lösenord"
+                                placeholder="Välj ett lösenord"
+                                type="password"
+                            />
+                        ) }
+                    </form.AppField>
+
+                    <form.AppField
+                        name="password_confirm"
+                    >
+                        { (field) => (
+                            <field.TextInput
+                                label="Bekräfta lösenord"
+                                placeholder="Upprepa lösenordet"
+                                type="password"
+                            />
+                        ) }
+                    </form.AppField>
+
+                    <div className="mt-4">
+                        <form.Subscribe
+                            selector={ (state) => [state.canSubmit, state.isSubmitting] }
+                            children={ ([canSubmit, isSubmitting]) => (
+                                <form.Button type="submit" disabled={ !canSubmit }>
+                                    { isSubmitting ? 'Skapar konto...' : 'Skapa konto' }
+                                </form.Button>
+                            ) }
+                        />
+                    </div>
+                </div>
+            </form>
+        </div>
     )
 }
 

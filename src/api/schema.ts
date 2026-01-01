@@ -643,7 +643,7 @@ export interface components {
             shop?: number;
             /** @description Bike being serviced (required) */
             bike?: number;
-            service_request?: string;
+            notes?: string;
             status?: components["schemas"]["StatusEnum"];
             /** Format: date */
             scheduled_date?: string;
@@ -651,7 +651,6 @@ export interface components {
             scheduled_time?: string;
             /** Format: date-time */
             completed_at?: string | null;
-            notes?: string;
             guest_name?: string;
             guest_phone?: string;
             /** Format: email */
@@ -659,7 +658,6 @@ export interface components {
         };
         /** @description Serializer for listing services (for authenticated users) */
         PatchedServiceListRequest: {
-            service_request?: string;
             /** Format: date */
             scheduled_date?: string;
             /** Format: time */
@@ -669,7 +667,7 @@ export interface components {
         ServiceCreate: {
             shop: number;
             bike: components["schemas"]["BikeInput"];
-            service_request: string;
+            notes: string;
             /** Format: date */
             scheduled_date: string;
             /** Format: time */
@@ -683,7 +681,7 @@ export interface components {
         ServiceCreateRequest: {
             shop: number;
             bike: components["schemas"]["BikeInputRequest"];
-            service_request: string;
+            notes: string;
             /** Format: date */
             scheduled_date: string;
             /** Format: time */
@@ -705,7 +703,7 @@ export interface components {
             bike: number;
             readonly bike_details: components["schemas"]["Bike"];
             readonly bike_type: string;
-            service_request: string;
+            notes: string;
             status?: components["schemas"]["StatusEnum"];
             /** Format: date */
             scheduled_date: string;
@@ -713,7 +711,6 @@ export interface components {
             scheduled_time: string;
             /** Format: date-time */
             completed_at?: string | null;
-            notes?: string;
             guest_name?: string;
             guest_phone?: string;
             /** Format: email */
@@ -728,7 +725,7 @@ export interface components {
             shop: number;
             /** @description Bike being serviced (required) */
             bike: number;
-            service_request: string;
+            notes: string;
             status?: components["schemas"]["StatusEnum"];
             /** Format: date */
             scheduled_date: string;
@@ -736,7 +733,6 @@ export interface components {
             scheduled_time: string;
             /** Format: date-time */
             completed_at?: string | null;
-            notes?: string;
             guest_name?: string;
             guest_phone?: string;
             /** Format: email */
@@ -747,7 +743,7 @@ export interface components {
             readonly id: number;
             readonly shop_name: string;
             readonly bike_type: string;
-            service_request: string;
+            readonly notes: string;
             readonly status: components["schemas"]["StatusEnum"];
             /** Format: date */
             scheduled_date: string;
@@ -758,7 +754,6 @@ export interface components {
         };
         /** @description Serializer for listing services (for authenticated users) */
         ServiceListRequest: {
-            service_request: string;
             /** Format: date */
             scheduled_date: string;
             /** Format: time */
@@ -770,7 +765,7 @@ export interface components {
             readonly shop_name: string;
             readonly customer_name: string;
             readonly bike_type: string;
-            service_request: string;
+            readonly notes: string;
             readonly status: components["schemas"]["StatusEnum"];
             /** Format: date */
             scheduled_date: string;
@@ -810,14 +805,11 @@ export interface components {
              * Format: email
              */
             email?: string;
-            first_name?: string;
-            last_name?: string;
+            readonly name: string;
             phone?: string;
         };
         /** @description Serializer for user registration */
         UserRegistrationRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
             /**
              * Email address
              * Format: email
@@ -825,8 +817,7 @@ export interface components {
             email: string;
             password: string;
             password_confirm: string;
-            first_name?: string;
-            last_name?: string;
+            name?: string;
             phone?: string;
         };
     };
